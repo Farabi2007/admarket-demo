@@ -18,11 +18,15 @@ if (S.v < 5) { // поставщик получает деньги только 
   S.v = 5; delete S.supPay;
   for (const s of S.supplies) if (s.money?.st === "available" && !["completed", "awaiting_payout", "paid_out", "cancelled"].includes(order(s.order)?.status)) delete s.money;
 }
+if (S.v < 6) { // договор поставки: подтверждённые, но не отгруженные поставки его ещё не подписали
+  S.v = 6;
+  for (const s of S.supplies) if (s.st === "confirmed") Object.assign(s, { days: s.days || 2, sig: { at: Date.now(), by: {} } });
+}
 
 const $ = (q, r = document) => r.querySelector(q);
 let shown = "";
 function render() {
-  const h = decodeURIComponent(location.hash.slice(1)) || "home", m = h.match(/^(order|contract|edit|pay|chat|service|material|company|request)-(.+)$/);
+  const h = decodeURIComponent(location.hash.slice(1)) || "home", m = h.match(/^(order|contract|deed|edit|pay|chat|service|material|company|request)-(.+)$/);
   const view = m ? () => V[m[1]](m[2]) : Object.hasOwn(V, h) ? V[h] : V.home;
   document.documentElement.lang = S.lang;
   const inside = !!S.users[S.me];
@@ -124,6 +128,7 @@ const DO = {
     const p = S.products.find((x) => x.id === +k), qty = n(f.qty, 1); if (qty < p.min) fail("Минимальный объём: {n}", { n: p.min }); filled(f.address);
     Deal.supply({ sup: p.by, pid: p.id, title: p.title, qty, unit: p.unit, total: Math.round(qty * unitPrice(p, qty)), order: +f.order || null, address: f.address }); return ["Готово", "supplies"];
   },
+  confirmSupply(f, k) { Deal.confirmSupply(goods(k), day(f.days)); return ["Поставка подтверждена. Подпишите договор", "deed-" + k]; },
   newRequest(f) {
     filled(f.title); const qty = n(f.qty, 1) || fail("Укажите количество"), to = Object.keys(S.users).filter((id) => f["to_" + id]); if (!to.length) fail("Выберите хотя бы одного поставщика");
     const r = { no: S.requests.length + 1, by: S.me, title: f.title.trim(), desc: f.desc, qty, unit: f.unit, order: null, open: true, quotes: Object.fromEntries(to.map((id) => [id, null])) }; S.requests.push(r);
@@ -153,8 +158,10 @@ const ACT = {
   sign(k) { Deal.sign(order(k)); return signed(order(k)) ? "Договор подписан обеими сторонами" : "Договор подписан"; }, card() { S.cards[S.me] = "Kaspi Gold •• 1234"; return "Карта привязана (имитация)"; },
   cashout(k) { for (const o of S.orders.filter((x) => (k === "all" ? x.con === S.me && x.payout?.st === "available" : x.no === +k))) Deal.cashout(o); if (k === "all") for (const s of S.supplies.filter((x) => x.sup === S.me && x.money?.st === "available")) Deal.cashoutSupply(s); return "Деньги отправлены. Партнёр подтвердит зачисление"; },
   readAll() { S.notes.forEach((x) => { if (x.to === S.me) x.read = true; }); }, read(i) { S.notes[i].read = true; },
+  confirmSupply(k) { Deal.confirmSupply(goods(k), goods(k).days); go("deed-" + k); return "Поставка подтверждена. Подпишите договор"; },
+  signDeed(k) { Deal.signDeed(goods(k)); return deedOk(goods(k)) ? "Договор подписан обеими сторонами" : "Договор подписан"; },
   supply(a) { const [k, st] = a.split(":"); Deal.supplyTo(S.supplies.find((x) => x.no === +k), st); },
-  takeQuote(a) { const [k, id] = a.split(":"), r = S.requests.find((x) => x.no === +k), q = r.quotes[id]; Deal.supply({ sup: id, title: r.title, qty: r.qty, unit: r.unit, total: Math.round(q.price * r.qty) + q.ship, order: r.order, address: "" }); q.st = "ok"; r.open = false; go("supplies"); return "Готово"; },
+  takeQuote(a) { const [k, id] = a.split(":"), r = S.requests.find((x) => x.no === +k), q = r.quotes[id]; Deal.supply({ sup: id, title: r.title, qty: r.qty, unit: r.unit, total: Math.round(q.price * r.qty) + q.ship, ship: q.ship, days: q.days, order: r.order, address: "" }); q.st = "ok"; r.open = false; go("supplies"); return "Готово"; },
   modReview(a) { const [k, st] = a.split(":"); order(k).review.st = st; }, verify(a) { const [id, st] = a.split(":"); S.users[id].ok = st; },
   edAdd(k) { S.ed[k].push({ kind: "work", title: "", qty: 1, unit: "шт", price: 0 }); }, edDel(a) { const [k, i] = a.split(":"); S.ed[k].splice(+i, 1); },
 };

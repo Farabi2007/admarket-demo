@@ -26,6 +26,10 @@ const net = (o) => o.paid - o.refunds.reduce((a, r) => a + r.sum, 0);
 /** Договор действует для текущей версии сметы: новая смета требует новых подписей */
 const signedBy = (o, id) => (o.sig?.v === o.est?.v && o.sig?.by[id]) || 0;
 const signed = (o) => !!(o.est && signedBy(o, o.by) && signedBy(o, o.con));
+/** Договор поставки: покупатель и поставщик подписывают его после подтверждения */
+const deedBy = (s, id) => s.sig?.by[id] || 0;
+const deedOk = (s) => !!(deedBy(s, s.by) && deedBy(s, s.sup));
+const goods = (no) => S.supplies.find((s) => s.no === +no);
 /** Переписка заказчика с одним исполнителем: до выбора у каждого своя */
 const talk = (o, id) => (id === o.con ? o.chat : o.ask?.[id] || []);
 const say = (o, id, msg) => { const m = { by: S.me, at: Date.now(), ...msg }; if (id === o.con) o.chat.push(m); else ((o.ask ||= {})[id] ||= []).push(m); };
@@ -166,7 +170,17 @@ const Deal = {
   },
   /** Незавершённые поставки держат заказ в «Ожидает поставки материалов» */
   sync(o) { const wait = S.supplies.some((s) => s.order === o.no && !["delivered", "cancelled"].includes(s.st)); if (wait && o.status === "in_work") move(o, "awaiting_materials"); if (!wait && o.status === "awaiting_materials") move(o, "in_work"); },
-  supplyTo(s, st) { s.st = st; note(S.me === s.sup ? s.by : s.sup, "Поставка №{n}: статус изменён", { n: s.no }, "supplies"); if (s.order) this.sync(order(s.order)); },
+  /** Срок входит в договор, поэтому поставщик называет его при подтверждении */
+  confirmSupply(s, days) {
+    need(s.st === "new" && s.sup === S.me); s.days = days; s.st = "confirmed"; s.sig = { at: Date.now(), by: {} };
+    note(s.by, "Поставка №{n} подтверждена. Подпишите договор", { n: s.no }, "deed-" + s.no);
+  },
+  signDeed(s) {
+    need(s.st === "confirmed" && [s.by, s.sup].includes(S.me)); need(!deedBy(s, S.me), "Вы уже подписали договор"); s.sig.by[S.me] = Date.now(); const to = S.me === s.by ? s.sup : s.by;
+    if (!deedOk(s)) return note(to, "Вторая сторона подписала договор по поставке №{n}. Теперь ваша подпись", { n: s.no }, "deed-" + s.no);
+    for (const id of [s.by, s.sup]) note(id, "Договор по поставке №{n} подписан обеими сторонами. Поставщик может отгружать", { n: s.no }, "supplies");
+  },
+  supplyTo(s, st) { if (st === "shipped") need(deedOk(s), "Сначала договор должны подписать обе стороны"); s.st = st; note(S.me === s.sup ? s.by : s.sup, "Поставка №{n}: статус изменён", { n: s.no }, "supplies"); if (s.order) this.sync(order(s.order)); },
 };
 /** Чей сейчас ход: от этого зависит подсказка «Продолжить как…» */
 function turn(o) {
@@ -176,7 +190,7 @@ function turn(o) {
   if (o.paid && BUYING.includes(s) && !signed(o)) return signedBy(o, o.by) ? o.con : o.by;
   if (o.payout?.st === "available") return o.con;
   if (s === "new" || s === "contractor_selected" || s === "design_approved" || s === "paid" || s === "in_work") return o.con;
-  if (s === "awaiting_materials") { const x = S.supplies.find((y) => y.order === o.no && ["new", "confirmed"].includes(y.st)); return x ? x.sup : o.con; }
+  if (s === "awaiting_materials") { const x = S.supplies.find((y) => y.order === o.no && ["new", "confirmed"].includes(y.st)); return x && !(x.st === "confirmed" && deedBy(x, x.sup) && !deedBy(x, x.by)) ? x.sup : o.con; }
   if (s === "has_offers") { const x = live(o).find((y) => y.ct?.st === "open"); if (x && S.me === o.by) return x.by; }
   if (s === "has_offers" || s === "design_review" || s === "awaiting_balance" || s === "awaiting_payment" || s === "awaiting_acceptance") return o.by;
   if (s === "awaiting_offers") return wants(o).find((k) => S.users[k].own) ?? wants(o)[0] ?? "astana";

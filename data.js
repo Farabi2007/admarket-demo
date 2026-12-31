@@ -33,7 +33,7 @@ function seed() {
   const open = (no, by, type, title, desc, cat, img, size, qty, unit, days, budget, endH, offers) => ({ no, by, con: null, type, title, desc, cat, city: "astana", size, qty, unit, days, budget, address: "Астана, демонстрационный адрес", img, docs: [], created: now - 5 * HOUR, ends: now + endH * HOUR, status: "has_offers", offers, est: null, prop: null, paid: 0, pays: [], refunds: [], payout: null, results: [], review: null, dispute: null, chat: [], hist: [["new", now - 5 * HOUR], ["awaiting_offers", now - 5 * HOUR], ["has_offers", now - 3 * HOUR]] });
   const of = (by, m, w, d, days, comment = "") => ({ by, m, w, d, days, comment, st: "active" });
   return {
-    me: null, auth: 1, v: 5, cards: {}, tab: "", lang: "ru", seq: 9, notes: [], fav: {}, drafts: {}, ed: { 8: [line("material", "Материалы", 60000), line("work", "Работа", 90000), line("delivery", "Доставка и монтаж", 20000)] },
+    me: null, auth: 1, v: 6, cards: {}, tab: "", lang: "ru", seq: 9, notes: [], fav: {}, drafts: {}, ed: { 8: [line("material", "Материалы", 60000), line("work", "Работа", 90000), line("delivery", "Доставка и монтаж", 20000)] },
     fee: { payer: "contractor", bps: 500 }, cities: CITIES.map((x) => [...x]), cats: CATS.map((x) => [...x]), users,
     orders: [
       deal(1, "aleksey", "printpro", "Баннер на фасад, 4 × 6 м", "bannery-pechat", "img/billboard.webp", 40000, 62000, 18000, 72, "paid_out", [5, "Сделали на день раньше срока, цвета точно по макету."]),
